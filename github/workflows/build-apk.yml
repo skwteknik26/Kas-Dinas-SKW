@@ -1,0 +1,51 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Pasang dependensi
+        run: npm install
+
+      - name: Siapkan mesin OCR offline (Tesseract + bahasa Indonesia/Inggris)
+        run: |
+          mkdir -p www/ocr/lang
+          cp node_modules/tesseract.js/dist/tesseract.min.js www/ocr/
+          cp node_modules/tesseract.js/dist/worker.min.js www/ocr/
+          cp node_modules/tesseract.js-core/tesseract-core*.js www/ocr/
+          cp node_modules/tesseract.js-core/tesseract-core*.wasm www/ocr/
+          curl -fsSL -o www/ocr/lang/ind.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/ind.traineddata
+          curl -fsSL -o www/ocr/lang/eng.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata
+          ls -la www/ocr www/ocr/lang
+
+      - name: Buat proyek Android
+        run: |
+          npx cap add android
+          MF=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' "$MF"
+          npx cap sync android
+
+      - name: Bangun APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KasDinas-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
